@@ -44,7 +44,7 @@ class GoalsTabState extends State<GoalsTab> {
   List<Map<String, dynamic>> _areas = [];
   bool _loading = true;
   bool _showArchived = false;
-  String _newAreaEmoji = '🎯';
+  String _newAreaEmoji = kAreaIconFallback;
 
   /// Objectives the user has *closed* — a mirror of `objectives.collapsed`,
   /// seeded by [_load] and written back on every toggle so the tree reopens
@@ -174,7 +174,7 @@ class GoalsTabState extends State<GoalsTab> {
                       leading: _areaEmojiButton(),
                       onSubmit: (name) async {
                         await DBHelper().insertArea(name, icon: _newAreaEmoji);
-                        _newAreaEmoji = '🎯';
+                        _newAreaEmoji = kAreaIconFallback;
                         await reload();
                       },
                     ),

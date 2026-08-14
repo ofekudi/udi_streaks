@@ -1,5 +1,8 @@
 // Reordering writes sort_order, and the list queries read it back. The order
 // survives a round trip through SQL, so this runs against a real database.
+//
+// The Record grid is the exception: it writes `record_order`, which spans areas
+// rather than one sibling level, and leaves the tree's own order alone.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -82,6 +85,83 @@ void main() {
         for (final o in await db.getObjectivesWithProgress(area)) o['title']
       ];
       expect(titles, ['Y', 'X', 'New']);
+    });
+  });
+
+  group('the Record grid', () {
+    /// An objective with one key result, since the grid only offers objectives
+    /// that have something to record.
+    Future<String> recordable(String areaId, String title) async {
+      final id = await newObjective(areaId, title);
+      await db.insertKeyResult(
+          objectiveId: id, title: '$title KR', aggregation: 'COUNT');
+      return id;
+    }
+
+    Future<List<Object?>> gridTitles({bool includeHidden = false}) async => [
+          for (final o
+              in await db.getRecordObjectives(includeHidden: includeHidden))
+            o['title']
+        ];
+
+    test('reorder spans areas, which sort_order cannot', () async {
+      final health = await db.insertArea('Health');
+      final mind = await db.insertArea('Mind');
+      final lift = await recordable(health, 'Lift');
+      final run = await recordable(health, 'Run');
+      final read = await recordable(mind, 'Read');
+
+      expect(await gridTitles(), ['Lift', 'Run', 'Read']);
+
+      // A Mind objective ahead of both Health ones — the whole point of a
+      // second column.
+      await db.reorderRecord([read, run, lift]);
+
+      expect(await gridTitles(), ['Read', 'Run', 'Lift']);
+    });
+
+    test('reorder leaves the tree unmoved', () async {
+      final health = await db.insertArea('Health');
+      final lift = await recordable(health, 'Lift');
+      final run = await recordable(health, 'Run');
+
+      await db.reorderRecord([run, lift]);
+
+      final tree = [
+        for (final o in await db.getObjectivesWithProgress(health)) o['title']
+      ];
+      expect(tree, ['Lift', 'Run']);
+    });
+
+    test('an insert after a reorder lands last, across every area', () async {
+      final health = await db.insertArea('Health');
+      final mind = await db.insertArea('Mind');
+      final lift = await recordable(health, 'Lift');
+      final read = await recordable(mind, 'Read');
+      await db.reorderRecord([read, lift]);
+
+      await recordable(health, 'New');
+
+      expect(await gridTitles(), ['Read', 'Lift', 'New']);
+    });
+
+    test('hiding drops an objective from the grid, not from the tree',
+        () async {
+      final health = await db.insertArea('Health');
+      final lift = await recordable(health, 'Lift');
+      await recordable(health, 'Run');
+
+      await db.setObjectiveRecordHidden(lift, true);
+
+      expect(await gridTitles(), ['Run']);
+      expect(await gridTitles(includeHidden: true), ['Lift', 'Run']);
+      final tree = [
+        for (final o in await db.getObjectivesWithProgress(health)) o['title']
+      ];
+      expect(tree, ['Lift', 'Run']);
+
+      await db.setObjectiveRecordHidden(lift, false);
+      expect(await gridTitles(), ['Lift', 'Run']);
     });
   });
 

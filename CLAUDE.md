@@ -114,7 +114,17 @@ renumbers the list 0..n-1 in one transaction (`reorderAreas` /
 among their siblings so a new row lands last instead of tying at 0 and surfacing
 mid-list. With the archive hidden, a reorder renumbers only the visible
 objectives — accepted; archived rows are an edge state.
-`test/reorder_test.dart` covers the round trip.
+
+The Record grid is the **one deliberate exception**, and the reason it exists:
+its "Reorder objectives" is one flat list spanning every area, because
+`sort_order` is per-area and so cannot put a Mind objective ahead of a Health
+one — and what belongs first in a picker is whatever you fill daily, wherever it
+sits in the tree. It writes `record_order` through `reorderRecord`, a second
+column rather than a second meaning for the first, so the tree stays where it
+was. It lives in the Record screen's own overflow menu on the same reasoning as
+"Reorder areas": the grid's parent is the screen.
+`test/reorder_test.dart` covers every round trip, including that the two orders
+don't touch each other.
 
 Every row is two lines: a title, and a `ScoreBar` spanning the full width of the
 card beneath it. A key result's `X / Y` shares the *first* line with its title,
@@ -127,7 +137,7 @@ against rather than a rollup being read. Those rows live in `okr/rows.dart`: `Kr
 `X / Y` cell, `KrSummaryRow` is the whole row — which is how `KrDetailScreen`
 opens, the same shape the tree row you tapped had, so the number can't read
 differently on the two screens (**restructure one and you must restructure the
-other**) — and `AreaHeading` is the heading the tree and the Record page share,
+other**) — and `AreaHeading` is the heading the tree and a period's report share,
 gestureless, so each caller wraps it in its own. The tree passes `KrValueCell` a
 narrower `maxWidth` than the detail screen's default; it scales the text down
 rather than wrapping.
@@ -156,7 +166,9 @@ bar, stated once.
 **Hierarchy comes from containment, never from horizontal offset.** An objective
 and its key results are one card — `AppCard` (`ui/kit.dart`): `kCard` white at
 `kRadiusCard`, a `kHairline` border, one 4%-ink micro-shadow, and `deeper: true`
-for `kCardDeep` and no shadow once archived. Pure white was once rejected here as
+for `kCardDeep` and no shadow once archived. It carries its own bottom `margin`,
+which the Record grid overrides to zero so the grid's own spacing owns every gap
+rather than two things setting the same one. Pure white was once rejected here as
 "glowing against the page", and that was true only while the page was itself
 near-white; against `kPage` the white is what makes the card an object. Its
 hairline is a **`foregroundDecoration`**, not a border in `decoration` — a border
@@ -195,10 +207,31 @@ surface stays in step — the one exception is `DBHelper._insertCompletion`, bel
 
 **Recording is two steps, because filling is objective-scoped.** A workout is
 every key result under one objective, not rows scattered through everything.
-`okr/record_screen.dart` is the picker — area headings and one `AppCard` per
-objective, `getAreasWithRollup` order throughout, so it reads as the same outline
-as the tree and honours the same Reorder choices. Each states how much it holds
-as `N KR`, abbreviated because it sits beside a title that deserves the width.
+
+`okr/record_screen.dart` is the picker, and it is a **grid**, not the tree's
+outline. Picking is only ever "which objective am I filling?", and a full-width
+card with an area heading above it is a lot of screen to scroll for that; two
+tiles across is one tap with nothing in between, and wide enough that a real
+objective title lands on one or two lines instead of one word each. A tile is a
+button more than a thumbnail. It carries its **area's**
+emoji — an objective has no icon column and isn't getting one, so `area_icon`
+comes down with `getRecordObjectives` — the title at `kTypeKr` over two lines,
+and a `kBarThin` bar. The bar is what replaced `N KR`: choosing what to fill
+wants to know where the objective stands, which is the same reason the fill
+page's rows carry one. Its height is summed from that type rather than fixed as
+a ratio of its width (`mainAxisExtent`, not `childAspectRatio`), because at a
+large text scale a ratio clips the bar off the bottom.
+
+Two things a tile can do beyond opening: it can be **hidden** from Record —
+long-press, `setObjectiveRecordHidden` — for an objective a linked habit already
+fills, or one you simply never log by hand; and the grid can be **reordered**,
+which is the section above. There is deliberately no separate "pinned" flag:
+pinning is only ever "move to the front", which reordering already is. A hidden
+tile is only visible behind the overflow's "Show hidden", where it wears
+`AppCard(deeper:)` — the archived treatment, doing the same job. Both menu
+entries are withheld when they'd say nothing, so an app with one objective and
+nothing hidden draws no overflow at all.
+
 `okr/record_objective.dart` is the fill page: that objective's key results in one
 ruled card, each the tree's own two-line row with a value field beside it, and one
 `Log N` bar (or the keyboard's done key) writing every filled field through
@@ -222,11 +255,14 @@ together forces one of them wrong. `test/record_multi_test.dart` pins the shared
 right edge, that the value is the wider of the two, and that the bar outweighs
 the field.
 
-A flat, recency-ordered list came first and was wrong: every row had to repeat its
-objective in a subtitle *beside* a bar *beside* a field, which wrapped into three
-cramped lines. Knowing the objective is what buys the space back. `byRecency` went
-with it — you can't group by area and sort by recency, and the grouping is what
-makes the page navigable, which is also why there's no search box.
+A flat list of every *key result*, ordered by recency, came first and was wrong:
+every row had to repeat its objective in a subtitle *beside* a bar *beside* a
+field, which wrapped into three cramped lines. Knowing the objective is what buys
+the space back, and that is the two-step split, not the grid — the grid is a flat
+list of *objectives*, which is a dozen rows rather than three dozen. `byRecency`
+went with it: an order you arrange by hand doesn't move under you between visits,
+which is what makes a grid learnable by position and is also why there's no
+search box.
 
 Five things hold the fill page together and shouldn't be undone piecemeal:
 
@@ -249,9 +285,9 @@ Five things hold the fill page together and shouldn't be undone piecemeal:
   Committing is already reversible — any measurement can be deleted from its
   entry — so the guard exists for the typing, not the writes. Nothing is
   persisted: no draft outlives the visit.
-- **An objective with no key results is absent from the picker**, and an area
-  whose objectives all drop out loses its heading. There's nothing to record in
-  one, so offering it would be a dead end.
+- **An objective with no key results takes no tile.** There's nothing to record
+  in one, so offering it would be a dead end. `recordable()` in
+  `record_screen.dart` is the filter, applied to the flat list.
 
 `test/record_multi_test.dart` walks both steps and pins all five.
 
@@ -363,9 +399,11 @@ and don't recompute a rule inline in a widget.
   name theirs `reload()`, public, because `RootNav` calls it on the tab being
   entered — the `IndexedStack` keeps sibling tabs alive across writes, so tab
   entry is what reloads them (`test/tab_reload_test.dart` pins this). UI-only
-  state (which Record row is open, whether archived objectives show) lives in
-  `setState` and is never persisted — except which objectives are collapsed,
-  which is `objectives.collapsed` so the tree reopens the way it was left.
+  state (whether archived objectives show, whether Record shows the hidden ones)
+  lives in `setState` and is never persisted — except which objectives are
+  collapsed, which is `objectives.collapsed` so the tree reopens the way it was
+  left. *Which* objectives are hidden is a choice, not a view state, so that one
+  is a column.
 - Spacing, colour, radius, type and motion all come from `ui/tokens.dart`
   (`kGapXs`=4 … `kGapXl`=24). Never use a spacing const as a radius — there is a
   radius ladder (`kRadiusCard`/`Sheet`/`Field`/`Chip`), and `circular(kGapMd)` is
@@ -405,7 +443,7 @@ and don't recompute a rule inline in a widget.
 
 ## Schema
 
-Version 7, ten tables. `areas → objectives → key_results` is intent;
+Version 8, ten tables. `areas → objectives → key_results` is intent;
 `executions → measurements` is doing; `reviews` holds quarterly grades.
 `executions` and `trackables` exist but have no CRUD yet — leave them.
 
@@ -442,7 +480,6 @@ quarter starts and what it aims at are two different facts. That whole clone is
 one transaction: the close flow calls it once per objective in a row, and a
 failure between the clone and the archive would otherwise leave a quarter
 half-renewed with no way to tell which half.
-New migrations go in `_onUpgrade` behind `if (oldVersion < N)`.
 
 `objectives.collapsed` is the accordion's fold state — user input, not a
 computed value, which is why it doesn't break the rule above. Its setter
@@ -451,6 +488,22 @@ row at a time is all there is — expand-all and collapse-all were removed along
 with the bulk setter. The default 0 is what keeps a new or renewed objective
 expanded; `okr_tree.dart` seeds its `_collapsed` set from the rows on every
 `_load()`, so archived-but-hidden objectives keep their state in the DB.
+
+`objectives.record_order` and `objectives.record_hidden` are the Record grid's
+arrangement, and lean on that same licence: user input, not anything computed.
+`record_order` is **global, not per-area** — that is the whole point, since a
+per-area number can't put one area's objective ahead of another's — and
+`getRecordObjectives` falls back to `area.sort_order, objectives.sort_order`
+behind it, which is why the columns default to 0 and the migration seeds
+nothing: an unarranged grid reads as the tree does. `setObjectiveRecordHidden`
+skips `updated_at` for the same reason `setObjectiveCollapsed` does. Unlike
+`collapsed`, **`renewObjective` carries both forward**: the grid position and the
+hide choice are the user's arrangement, where a fold state's default is what
+keeps a renewed objective expanded.
+
+New migrations go in `_onUpgrade` behind `if (oldVersion >= 3 && oldVersion < N)`
+— the `>= 3` half matters, because `_createOkrTables` builds the current schema
+for anything older and the `ALTER TABLE` would then hit a column already there.
 
 `key_results.habit_id` is the habit → COUNT key result link, at most one habit
 per KR and one KR per habit. Every path that completes a habit goes through
@@ -470,9 +523,10 @@ rules, they are tested against a real database via `sqflite_common_ffi` and
 `DBHelper.openAt` — see `test/renew_carry_test.dart` (carrying with a key result
 dropped or a target raised), `test/period_report_test.dart` (a period
 reconstructing from `start_date`, and what the overflow menu asks before drawing
-itself), `test/habit_okr_link_test.dart` and the
-`*_migration_test.dart` files, which declare the pre-migration schema
-verbatim because `_onCreate` always builds the current one.
+itself), `test/habit_okr_link_test.dart`, `test/reorder_test.dart` (both orders,
+and that neither touches the other) and the `*_migration_test.dart` files, which
+declare the pre-migration schema verbatim because `_onCreate` always builds the
+current one.
 
 ## Keeping this file current
 

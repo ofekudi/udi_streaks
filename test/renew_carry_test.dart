@@ -88,6 +88,30 @@ void main() {
       expect(Period.ofDate(DateTime.parse(fresh['start_date'] as String)).id,
           p.next.id);
     });
+
+    test('the clone keeps its place in the Record grid, and its hide choice',
+        () async {
+      await tree();
+      // A second objective, so `record_order` is a number worth carrying rather
+      // than the default 0.
+      final other = await db.insertObjective(
+          areaId: areaId,
+          title: 'Sleep more',
+          start: Period.current().start,
+          end: Period.current().end);
+      await db.reorderRecord([other, objectiveId]);
+      await db.setObjectiveRecordHidden(objectiveId, true);
+
+      final newId = await db.renewObjective(objectiveId);
+
+      final fresh = (await (await db.database)
+              .query('objectives', where: 'id = ?', whereArgs: [newId]))
+          .single;
+      expect(fresh['record_order'], 1,
+          reason: 'a renewal must not jump to the front of the grid');
+      expect(fresh['record_hidden'], 1,
+          reason: 'hiding is the user\'s arrangement, so it carries');
+    });
   });
 
   group('leaving a key result behind', () {

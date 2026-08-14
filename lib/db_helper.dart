@@ -24,7 +24,7 @@ class DBHelper {
   }
 
   /// The current schema version. Also the version tests open at.
-  static const int schemaVersion = 7;
+  static const int schemaVersion = 8;
 
   Future<Database> _initDatabase() async {
     String path = join(await getDatabasesPath(), 'habits_database.db');
@@ -127,6 +127,16 @@ class DBHelper {
       await db.execute('ALTER TABLE objectives ADD COLUMN '
           'collapsed INTEGER NOT NULL DEFAULT 0');
     }
+
+    // Version 8: the Record grid's own order, and hiding an objective from it.
+    // Both default to 0, and the grid's read falls back to the tree's order, so
+    // a grid nobody has arranged yet needs no seeding.
+    if (oldVersion >= 3 && oldVersion < 8) {
+      await db.execute('ALTER TABLE objectives ADD COLUMN '
+          'record_order INTEGER NOT NULL DEFAULT 0');
+      await db.execute('ALTER TABLE objectives ADD COLUMN '
+          'record_hidden INTEGER NOT NULL DEFAULT 0');
+    }
   }
 
   /// Creates the OKR layer: areas -> objectives -> key_results (intent),
@@ -156,6 +166,13 @@ class DBHelper {
         -- Whether the tree shows this objective folded. UI state, but user
         -- input rather than anything computed, so it lives with the row.
         collapsed INTEGER NOT NULL DEFAULT 0,
+        -- Where the Record grid puts this objective. Global rather than
+        -- per-area, unlike sort_order: the grid is one flat list, so the
+        -- objective filled daily can lead it whichever area it sits in.
+        record_order INTEGER NOT NULL DEFAULT 0,
+        -- Whether the Record grid offers this objective at all. The OKR tab
+        -- shows no sign of it.
+        record_hidden INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
         FOREIGN KEY(area_id) REFERENCES areas(id) ON DELETE CASCADE
@@ -679,26 +696,31 @@ class DBHelper {
     return id;
   }
 
-  /// One past the highest `sort_order` among the siblings, so an insert lands
-  /// at the end of the list instead of tying with whatever holds 0.
+  /// One past the highest [column] among the siblings, so an insert lands at
+  /// the end of the list instead of tying with whatever holds 0. Omitting
+  /// [parentColumn] takes the maximum across the whole table, which is what an
+  /// order spanning parents needs.
   Future<int> _nextSortOrder(DatabaseExecutor db, String table,
-      {String? parentColumn, Object? parentId}) async {
+      {String? parentColumn,
+      Object? parentId,
+      String column = 'sort_order'}) async {
     final where = parentColumn == null ? '' : 'WHERE $parentColumn IS ?';
     final rows = await db.rawQuery(
-      'SELECT COALESCE(MAX(sort_order) + 1, 0) AS next FROM $table $where',
+      'SELECT COALESCE(MAX($column) + 1, 0) AS next FROM $table $where',
       parentColumn == null ? null : [parentId],
     );
     return rows.first['next'] as int;
   }
 
-  /// Rewrites a sibling list's `sort_order` to match [ids]. The caller passes
-  /// the whole level in its new order; anything not listed keeps its number.
-  Future<void> _renumber(String table, List<String> ids) async {
+  /// Rewrites a list's [column] to match [ids]. The caller passes the whole
+  /// list in its new order; anything not listed keeps its number.
+  Future<void> _renumber(String table, List<String> ids,
+      {String column = 'sort_order'}) async {
     final db = await database;
     await db.transaction((txn) async {
       for (var i = 0; i < ids.length; i++) {
-        await txn.update(table, {'sort_order': i},
-            where: 'id = ?', whereArgs: [ids[i]]);
+        await txn
+            .update(table, {column: i}, where: 'id = ?', whereArgs: [ids[i]]);
       }
     });
   }
@@ -710,6 +732,13 @@ class DBHelper {
 
   Future<void> reorderKeyResults(List<String> ids) =>
       _renumber('key_results', ids);
+
+  /// The Record grid's order. The one reorder whose list is not a sibling
+  /// level: it spans areas, which is what lets the objective filled daily lead
+  /// the grid wherever it sits in the tree. Writes `record_order`, so the
+  /// tree's own `sort_order` is untouched.
+  Future<void> reorderRecord(List<String> ids) =>
+      _renumber('objectives', ids, column: 'record_order');
 
   Future<List<Map<String, dynamic>>> getAreas() async {
     final db = await database;
@@ -926,6 +955,9 @@ class DBHelper {
       'status': 'active',
       'sort_order': await _nextSortOrder(db, 'objectives',
           parentColumn: 'area_id', parentId: areaId),
+      // Last in the Record grid too, which is one number across every area.
+      'record_order':
+          await _nextSortOrder(db, 'objectives', column: 'record_order'),
       'created_at': now,
       'updated_at': now,
     });
@@ -961,6 +993,13 @@ class DBHelper {
         where: 'id = ?', whereArgs: [id]);
   }
 
+  /// Whether the Record grid offers this objective. Dropping it from a picker
+  /// isn't an edit to the objective either, so `updated_at` stays put.
+  Future<void> setObjectiveRecordHidden(String id, bool hidden) async {
+    final db = await database;
+    await db.update('objectives', {'record_hidden': hidden ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+  }
 
   Future<void> deleteObjective(String id) async {
     final db = await database;
@@ -981,6 +1020,34 @@ class DBHelper {
         where: where,
         whereArgs: [areaId],
         orderBy: 'sort_order ASC, created_at ASC');
+    final result = <Map<String, dynamic>>[];
+    for (final o in objs) {
+      final krs =
+          await getKeyResultsWithProgress(o['id'] as String, objective: o);
+      result.add({...o, 'score': weightedScore(krs), 'key_results': krs});
+    }
+    return result;
+  }
+
+  /// The Record grid's objectives: one flat list across every area, each with
+  /// its score, its key results, and its area's emoji as `area_icon` — an
+  /// objective has no icon of its own, so the tile wears its area's.
+  ///
+  /// Ordered by `record_order`, then by the tree's own order, so a grid nobody
+  /// has arranged reads as the tree does and the column needs no seeding.
+  /// Archived objectives are absent: you don't log into a closed quarter.
+  Future<List<Map<String, dynamic>>> getRecordObjectives({
+    bool includeHidden = false,
+  }) async {
+    final db = await database;
+    final objs = await db.rawQuery('''
+      SELECT o.*, a.icon AS area_icon
+      FROM objectives o JOIN areas a ON a.id = o.area_id
+      WHERE o.status != 'archived'
+        ${includeHidden ? '' : 'AND o.record_hidden = 0'}
+      ORDER BY o.record_order ASC, a.sort_order ASC, o.sort_order ASC,
+               o.created_at ASC
+    ''');
     final result = <Map<String, dynamic>>[];
     for (final o in objs) {
       final krs =
@@ -1030,6 +1097,11 @@ class DBHelper {
         'end_date': next.end.toIso8601String(),
         'status': 'active',
         'sort_order': o['sort_order'],
+        // The grid position and the hide choice are the user's arrangement, so
+        // they carry — unlike `collapsed`, whose default is what keeps a
+        // renewed objective expanded.
+        'record_order': o['record_order'],
+        'record_hidden': o['record_hidden'],
         'created_at': now,
         'updated_at': now,
       });

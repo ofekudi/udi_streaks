@@ -1,7 +1,10 @@
-// Recording is two steps: the Record page lists objectives, and the objective
+// Recording is two steps: the Record page grids every objective, and the one
 // you pick fills all of its key results at once. A blank field means "didn't do
 // it", and one commit writes the rest. A COUNT is the exception — its tap is
 // already the record.
+//
+// The grid is flat across areas, on its own `record_order`, and an objective can
+// be hidden from it.
 //
 // Leaving with text still in a field asks first, because a measurement can
 // always be deleted afterwards but typing can't be recovered.
@@ -50,13 +53,13 @@ void main() {
           unit: unit,
         );
 
-    final training = await db.insertArea('Training');
+    final training = await db.insertArea('Training', icon: '🏋️');
     final muscle = await objective(training, 'Increase muscle mass');
     bench = await kr(muscle, 'Bench press', 'LATEST', 36, 'reps');
     squat = await kr(muscle, 'Squat', 'LATEST', 90, 'kg');
     deadlift = await kr(muscle, 'Deadlift', 'LATEST', 110, 'kg');
 
-    final mind = await db.insertArea('Mind');
+    final mind = await db.insertArea('Mind', icon: '📚');
     final read = await objective(mind, 'Read more');
     books = await kr(read, 'Read 12 books', 'COUNT', 12, null);
 
@@ -108,16 +111,19 @@ void main() {
       db.getMeasurementSeries(keyResultId: krId);
 
   group('the picker', () {
-    testWidgets('lists objectives under their area, with what each holds',
+    testWidgets('grids every objective, each wearing its area emoji and bar',
         (tester) async {
       await openPicker(tester);
 
-      expect(find.text('TRAINING'), findsOneWidget);
-      expect(find.text('MIND'), findsOneWidget);
+      // One flat grid: no area heading stands between the two areas' tiles.
+      expect(find.text('TRAINING'), findsNothing);
+      expect(find.text('MIND'), findsNothing);
+
       expect(find.text('Increase muscle mass'), findsOneWidget);
-      expect(find.text('3 KR'), findsOneWidget);
       expect(find.text('Read more'), findsOneWidget);
-      expect(find.text('1 KR'), findsOneWidget);
+      expect(find.text('🏋️'), findsOneWidget);
+      expect(find.text('📚'), findsOneWidget);
+      expect(find.byType(ScoreBar), findsNWidgets(2));
     });
 
     testWidgets('an objective with no key results is not offered',
@@ -132,6 +138,46 @@ void main() {
       await openPicker(tester);
 
       expect(find.text('No key results yet'), findsOneWidget);
+    });
+
+    testWidgets('a hidden objective takes no tile until asked for',
+        (tester) async {
+      await openPicker(tester);
+
+      // Long-press is the only affordance; the tile itself says nothing.
+      await tester.longPress(find.text('Read more'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Hide from Record'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Read more'), findsNothing);
+      expect(find.text('Increase muscle mass'), findsOneWidget);
+
+      await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Show hidden'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Read more'), findsOneWidget);
+    });
+
+    testWidgets('the overflow menu offers nothing on a single objective',
+        (tester) async {
+      await db.openAt(inMemoryDatabasePath);
+      final solo = await db.insertArea('Solo');
+      final only = await db.insertObjective(
+        areaId: solo,
+        title: 'Only one',
+        start: DateTime.now().subtract(const Duration(days: 1)),
+        end: DateTime.now().add(const Duration(days: 1)),
+      );
+      await db.insertKeyResult(
+          objectiveId: only, title: 'Something', aggregation: 'COUNT', target: 1);
+
+      await openPicker(tester);
+
+      // Nothing to reorder and nothing hidden, so no menu is drawn at all.
+      expect(find.byType(PopupMenuButton<VoidCallback>), findsNothing);
     });
   });
 
@@ -264,9 +310,10 @@ void main() {
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
 
-      // Back on the picker, one step out rather than all the way.
+      // Back on the picker, one step out rather than all the way — the other
+      // objective's tile is only ever on the grid.
       expect(find.text('Increase muscle mass'), findsOneWidget);
-      expect(find.text('3 KR'), findsOneWidget);
+      expect(find.text('Read more'), findsOneWidget);
       expect(await entries(squat), isEmpty);
     });
 
@@ -277,7 +324,7 @@ void main() {
       await tester.pageBack();
       await tester.pumpAndSettle();
 
-      expect(find.text('3 KR'), findsOneWidget);
+      expect(find.text('Read more'), findsOneWidget);
     });
   });
 }

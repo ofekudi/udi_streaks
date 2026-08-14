@@ -3,10 +3,15 @@ import 'package:flutter/material.dart';
 import '../ui/kit.dart';
 import 'log_value.dart';
 
+/// Stands in for an area with no emoji of its own. A heading with a hole in it
+/// reads as a bug rather than as an absence, and it is also what a new area is
+/// offered and what a Record tile falls back to.
+const kAreaIconFallback = '🎯';
+
 /// The emoji standing for an area. Areas created before the picker existed have
-/// none, and a heading with a hole in it reads as a bug rather than as an
-/// absence.
-String areaIcon(Map<String, dynamic> area) => area['icon'] ?? '🎯';
+/// none.
+String areaIcon(Map<String, dynamic> area) =>
+    area['icon'] ?? kAreaIconFallback;
 
 /// An area as a quiet uppercase heading, not a row you can enter — an area has
 /// no properties worth a screen. The rule beneath is what anchors the heading to
@@ -17,9 +22,9 @@ String areaIcon(Map<String, dynamic> area) => area['icon'] ?? '🎯';
 /// it is not: a heading marks a section, the number is a fact about it. Sharing
 /// one style made the two compete, and put the uppercase tracking on a percent.
 ///
-/// Shared by the OKR tree and the Record page, which show the same outline.
+/// Shared by the OKR tree and a period's report, which show the same outline.
 /// Gestures belong to the caller — the tree wraps this in the long-press menu,
-/// the Record page wraps it in nothing.
+/// the report wraps it in nothing.
 class AreaHeading extends StatelessWidget {
   final Map<String, dynamic> area;
 

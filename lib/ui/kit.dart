@@ -20,12 +20,21 @@ class AppCard extends StatelessWidget {
   /// rather than dressed differently.
   final bool deeper;
 
-  const AppCard({super.key, required this.child, this.deeper = false});
+  /// The gap to the next card. A card in a list carries its own; a card in a
+  /// grid passes [EdgeInsets.zero] and lets the grid's own spacing own it.
+  final EdgeInsets margin;
+
+  const AppCard({
+    super.key,
+    required this.child,
+    this.deeper = false,
+    this.margin = const EdgeInsets.only(bottom: kGapSm),
+  });
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: kGapSm),
+      margin: margin,
       decoration: BoxDecoration(
         color: deeper ? kCardDeep : kCard,
         borderRadius: BorderRadius.circular(kRadiusCard),
