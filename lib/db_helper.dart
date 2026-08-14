@@ -1007,6 +1007,15 @@ class DBHelper {
     await db.delete('objectives', where: 'id = ?', whereArgs: [id]);
   }
 
+  /// One objective's own row, or null once it has been deleted. For a screen
+  /// showing an objective that its own menu can rename or archive underneath it.
+  Future<Map<String, dynamic>?> getObjective(String id) async {
+    final db = await database;
+    final rows =
+        await db.query('objectives', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : rows.first;
+  }
+
   /// Objectives for an area, each with a weighted score and its key results.
   Future<List<Map<String, dynamic>>> getObjectivesWithProgress(
     String areaId, {
@@ -1031,7 +1040,9 @@ class DBHelper {
 
   /// The Record grid's objectives: one flat list across every area, each with
   /// its score, its key results, and its area's emoji as `area_icon` — an
-  /// objective has no icon of its own, so the tile wears its area's.
+  /// objective has no icon of its own, so the tile wears its area's. `area_name`
+  /// comes with it for the objective screen, the one place the area is named on
+  /// the doing side.
   ///
   /// Ordered by `record_order`, then by the tree's own order, so a grid nobody
   /// has arranged reads as the tree does and the column needs no seeding.
@@ -1041,7 +1052,7 @@ class DBHelper {
   }) async {
     final db = await database;
     final objs = await db.rawQuery('''
-      SELECT o.*, a.icon AS area_icon
+      SELECT o.*, a.icon AS area_icon, a.name AS area_name
       FROM objectives o JOIN areas a ON a.id = o.area_id
       WHERE o.status != 'archived'
         ${includeHidden ? '' : 'AND o.record_hidden = 0'}

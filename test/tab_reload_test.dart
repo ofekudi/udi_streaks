@@ -1,12 +1,16 @@
 // The IndexedStack keeps every tab's State alive, so a write made on one tab
 // only reaches its siblings because RootNav reloads a tab on entry. This pins
-// that mechanism: tick a habit, enter the OKR tab, see the count.
+// that mechanism: tick a habit, enter the OKR tab, see its objective move.
+//
+// The tab states no key-result numbers now, so the assertion is on the tile's
+// bar — which is the objective's rollup, and so is what a linked habit moves.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:udi_streaks/db_helper.dart';
 import 'package:udi_streaks/main.dart';
+import 'package:udi_streaks/ui/kit.dart';
 
 void main() {
   setUpAll(() {
@@ -45,9 +49,10 @@ void main() {
     await db.toggleHabitCompletion(habitId);
 
     await tester.tap(find.text('OKR'));
-    await tester.pump(); // reload queries
-    await tester.pump(); // results land
+    await tester.pumpAndSettle();
 
-    expect(find.text('1 / 20'), findsOneWidget);
+    // One of twenty, folded from the log on the reload the tab entry triggered.
+    final bar = tester.widget<ScoreBar>(find.byType(ScoreBar));
+    expect(bar.value, closeTo(0.05, 0.001));
   });
 }

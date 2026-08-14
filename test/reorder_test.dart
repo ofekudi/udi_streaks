@@ -98,11 +98,8 @@ void main() {
       return id;
     }
 
-    Future<List<Object?>> gridTitles({bool includeHidden = false}) async => [
-          for (final o
-              in await db.getRecordObjectives(includeHidden: includeHidden))
-            o['title']
-        ];
+    Future<List<Object?>> gridTitles() async =>
+        [for (final o in await db.getRecordObjectives()) o['title']];
 
     test('reorder spans areas, which sort_order cannot', () async {
       final health = await db.insertArea('Health');
@@ -145,22 +142,23 @@ void main() {
       expect(await gridTitles(), ['Read', 'Lift', 'New']);
     });
 
-    test('hiding drops an objective from the grid, not from the tree',
-        () async {
+    test('archiving is what drops an objective from the grid', () async {
       final health = await db.insertArea('Health');
       final lift = await recordable(health, 'Lift');
       await recordable(health, 'Run');
 
-      await db.setObjectiveRecordHidden(lift, true);
+      // The one "don't show me this": an archived objective keeps its place in
+      // Define and in its period's report, but you don't log into a closed
+      // quarter.
+      await db.updateObjectiveStatus(lift, 'archived');
 
       expect(await gridTitles(), ['Run']);
-      expect(await gridTitles(includeHidden: true), ['Lift', 'Run']);
-      final tree = [
+      final define = [
         for (final o in await db.getObjectivesWithProgress(health)) o['title']
       ];
-      expect(tree, ['Lift', 'Run']);
+      expect(define, ['Lift', 'Run']);
 
-      await db.setObjectiveRecordHidden(lift, false);
+      await db.updateObjectiveStatus(lift, 'active');
       expect(await gridTitles(), ['Lift', 'Run']);
     });
   });

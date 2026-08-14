@@ -1,8 +1,7 @@
-// The Habits tab carries the same "Record" FAB as the OKR tab, and backing out
-// of the Record page lands on the OKR tab with the last-logged key result's
-// objective expanded — the write through `reveal` must beat `reload`'s
-// re-seed of the collapse set, or the landing would show a folded objective.
-// Nothing logged means no jump.
+// Recording is reached by the OKR tab and nothing else: the tab *is* the
+// capture surface, so the Habits tab carries no Record FAB pointing at it.
+// Logging happens on the objective's own screen, which states the new number
+// without leaving it, so there is no landing to arrange on the way back.
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,7 +17,7 @@ void main() {
     databaseFactory = databaseFactoryFfiNoIsolate;
   });
 
-  Future<String> seedCollapsedKr(DBHelper db) async {
+  Future<String> seedKr(DBHelper db) async {
     final now = DateTime.now();
     final areaId = await db.insertArea('Me');
     final objectiveId = await db.insertObjective(
@@ -33,57 +32,75 @@ void main() {
       aggregation: 'COUNT',
       target: 20,
     );
-    await db.setObjectiveCollapsed(objectiveId, true);
     return objectiveId;
   }
 
-  testWidgets('recording from the Habits tab lands on the OKR tab, expanded',
+  testWidgets('the OKR tab is the only way in, and pushes nothing',
       (tester) async {
     final db = DBHelper();
     await db.openAt(inMemoryDatabasePath);
-    await seedCollapsedKr(db);
+    await seedKr(db);
+    await db.insertHabit('Me Morning Time');
 
     await tester.pumpWidget(const MaterialApp(home: RootNav()));
-    await tester.pump();
-
-    // The Habits tab is on-stage, so this is its FAB, not the OKR tab's.
-    await tester.tap(find.text('Record'));
     await tester.pumpAndSettle();
 
-    // Recording is two steps: pick the objective, then log into its key result.
+    // No second door: the nav bar already holds the one that works.
+    expect(find.byType(FloatingActionButton), findsNothing);
+
+    await tester.tap(find.text('OKR'));
+    await tester.pumpAndSettle();
+
+    // The grid itself, not a pushed copy: the habit behind is off-stage in the
+    // IndexedStack, and there is no back button to find.
+    expect(find.text('Mornings'), findsOneWidget);
+    expect(find.text('Me Morning Time'), findsNothing);
+    expect(find.byType(BackButton), findsNothing);
+  });
+
+  testWidgets('logging on the objective shows the number without leaving it',
+      (tester) async {
+    final db = DBHelper();
+    await db.openAt(inMemoryDatabasePath);
+    await seedKr(db);
+
+    await tester.pumpWidget(const MaterialApp(home: RootNav()));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('OKR'));
+    await tester.pumpAndSettle();
+
+    // One tap from the grid to the objective — the tile is the only step.
     await tester.tap(find.text('Mornings'));
     await tester.pumpAndSettle();
+
     await tester.tap(find.text('+1'));
-    await tester.pump();
-
-    // Out of the fill page, then out of the picker — the second pop is the one
-    // the shell is awaiting.
-    await tester.pageBack();
-    await tester.pumpAndSettle();
-    await tester.pageBack();
     await tester.pumpAndSettle();
 
-    // The KR row is only visible when its objective is expanded.
+    // Read and write are the same rows, so the count moves under the finger.
     expect(find.text('Morning Routine'), findsOneWidget);
     expect(find.text('1 / 20'), findsOneWidget);
   });
 
-  testWidgets('closing Record without logging stays on the Habits tab',
+  testWidgets('backing out of an objective returns to the grid',
       (tester) async {
     final db = DBHelper();
     await db.openAt(inMemoryDatabasePath);
-    await seedCollapsedKr(db);
-    await db.insertHabit('Me Morning Time');
+    await seedKr(db);
 
     await tester.pumpWidget(const MaterialApp(home: RootNav()));
-    await tester.pump();
-
-    await tester.tap(find.text('Record'));
     await tester.pumpAndSettle();
+
+    await tester.tap(find.text('OKR'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mornings'));
+    await tester.pumpAndSettle();
+
+    // One pop, not two: Record is no longer a page of its own.
     await tester.pageBack();
     await tester.pumpAndSettle();
 
-    expect(find.text('Me Morning Time'), findsOneWidget);
+    expect(find.text('Mornings'), findsOneWidget);
     expect(find.text('Morning Routine'), findsNothing);
   });
 

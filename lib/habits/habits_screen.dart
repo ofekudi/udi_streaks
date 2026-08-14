@@ -16,12 +16,7 @@ import 'widget_sync.dart';
 class HabitsScreen extends StatefulWidget {
   final String title;
 
-  /// The Record FAB's action, injected by the nav shell: the capture page it
-  /// pushes lives in okr/, which habits/ doesn't import.
-  final Future<void> Function() onRecord;
-
-  const HabitsScreen(
-      {super.key, required this.title, required this.onRecord});
+  const HabitsScreen({super.key, required this.title});
 
   @override
   State<HabitsScreen> createState() => HabitsScreenState();
@@ -237,17 +232,10 @@ class HabitsScreenState extends State<HabitsScreen>
                       },
                     ),
                   ),
-                  // Room to scroll the last row clear of the FAB.
-                  const SizedBox(height: kFabGutter),
+                  const SizedBox(height: kGapXl),
                 ],
               ),
             ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'habits_fab',
-        onPressed: widget.onRecord,
-        icon: const Icon(Icons.add),
-        label: const Text('Record'),
-      ),
     );
   }
 }

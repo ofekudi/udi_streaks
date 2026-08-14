@@ -65,26 +65,53 @@ lavender, and fought it.
 Type is the **system font** throughout — no font asset, no `google_fonts`.
 Precision comes from weight, size, tracking, and `FontFeature.tabularFigures()`
 on every number, without which a value column reflows each time a digit changes
-width. The tree's three levels are a real ramp — area `kTypeAreaLabel` 11 faint
-caps, objective `kTypeObjective` 15, key result `kTypeKr` 14 — where they were
-once all 14sp separated only by weight. An area label is the *smallest* thing in
-the tree on purpose: it marks a section, it isn't the subject of one.
+width. The hierarchy's three levels are a real ramp — area `kTypeAreaLabel` 11
+faint caps, objective `kTypeObjective` 15, key result `kTypeKr` 14 — where they
+were once all 14sp separated only by weight. An area label is the *smallest*
+thing on a page on purpose: it marks a section, it isn't the subject of one.
+
+**Define drops its key results to `kInkSoft` as well.** Everywhere else an
+objective and a key result are also told apart by a bar's thickness and a value
+cell beside the title; Define has neither, and 1sp with one weight step is not
+enough on its own. The ink ramp is what covers the difference — not an indent,
+which the containment rule forbids, and not a new token.
 
 Motion is subtle and short (`kDurFast` 120 … `kDurSlow` 260, all on `kCurve`).
 Every animated widget takes its duration from `motion(context, …)`, so honouring
-reduce-motion is one call rather than a convention to remember. That covers the
-accordion, the chevron, `ScoreBar` growing to value, `Sparkline` drawing itself
-in, and the habit tick.
+reduce-motion is one call rather than a convention to remember. That covers
+`ScoreBar` growing to value, `Sparkline` drawing itself in, and the habit tick.
 
-The OKR tab is **one screen**: `okr/okr_tree.dart` renders areas → objectives →
-key results as an accordion. Areas are headings, not destinations;
-objectives are the only expand/collapse level. There is no per-area or
-per-objective screen — entity actions live on long-press (`showActionSheet`),
-including adding a child ("Add objective" on an area, "Add key result" on an
-objective), so no row carries a permanent add affordance. `InlineAddField`
-survives at the bottom of a list, once per tab: "Add area" on the OKR tree and
-"Add streak" on the habits list (where the picked emoji is prefixed onto the
-name — habits have no icon column).
+**Three surfaces, one question each.** `okr/goals_tab.dart` is the OKR tab, a
+flat grid of objective tiles — *what should I do*.
+`okr/record_objective.dart` is one objective, where it stands and where you log
+into it — *how is this one going*. `okr/define_screen.dart`, behind the tab's
+overflow, is areas → objectives → key results as titles — *what exists*. Each
+answers its own question and states nothing the others own: Define carries no
+numbers at all, and the grid carries no structure.
+
+That replaced an accordion tree (`okr/okr_tree.dart`) plus a separate pushed
+Record picker, which were two near-identical renderings of one list, and a fill
+page that duplicated the tree's own objective card. The price, paid knowingly:
+**no screen shows the current quarter's key-result numbers all at once.** A
+closed quarter still reads that way in `PeriodReportScreen`, but `getPeriodTree`
+selects on `start_date`, so it can't be pointed at the quarter you're in — don't
+try. If that read is ever wanted back, it belongs as numbers on Define, not as a
+fourth surface.
+
+Entity actions live on long-press (`showActionSheet`) wherever a row can carry
+one, including adding a child — "Add objective" on an area, "Add key result" on
+an objective — so no row carries a permanent add affordance. The exception is
+the objective screen, whose summary block is static: there the sheet is an app-bar
+`⋮`. **`okr/objective_actions.dart` holds that sheet once**, because the grid's
+tile long-press and the objective screen's `⋮` offer the same five actions, and
+two copies would drift. `InlineAddField` survives at the bottom of a list, once
+per surface: "Add area" on Define and "Add streak" on the habits list (where the
+picked emoji is prefixed onto the name — habits have no icon column).
+
+A **popup menu acts on the view, a sheet acts on the thing it names.** The tab's
+`⋮` is a `PopupMenuButton` (which period, Define, the grid's order); everything
+that acts on an area, an objective or a key result is a `showActionSheet`, which
+titles itself with its subject and renders Delete in `kDanger`. Don't unify them.
 
 Both tabs now speak one visual language: the habits list is **one `AppCard`
 ruled between habits**, the same containment an objective and its key results
@@ -102,26 +129,28 @@ write and reload settle behind it. It is a filled box with a check, not an
 app named after streaks.
 
 Every level can be **reordered**, and **a row reorders its children, never its
-siblings** — "Reorder objectives" is on the area, "Reorder key results" on the
-objective, and "Reorder areas" in the tab's overflow menu, an area's parent
-being the tab. That is one entry per list instead of the same entry repeated on
-every row of a level, where it read as a property of the row. It is offered only
-once the list has two rows in it, and opens `showReorderSheet` (`ui/kit.dart`), a
-drag-handle list of that one level — the tree itself carries no drag affordance.
-It writes `sort_order`, which every tree query already ordered by: a reorder
-renumbers the list 0..n-1 in one transaction (`reorderAreas` /
-`reorderObjectives` / `reorderKeyResults`), and inserts take `MAX(sort_order)+1`
-among their siblings so a new row lands last instead of tying at 0 and surfacing
-mid-list. With the archive hidden, a reorder renumbers only the visible
-objectives — accepted; archived rows are an edge state.
+siblings** — on Define, "Reorder objectives" is on the area and "Reorder key
+results" on the objective, with "Reorder areas" in Define's own overflow, an
+area's parent being the page. That is one entry per list instead of the same
+entry repeated on every row of a level, where it read as a property of the row.
+It is offered only once the list has two rows in it, and opens
+`showReorderSheet` (`ui/kit.dart`), a drag-handle list of that one level — no
+list carries a drag affordance of its own. It writes `sort_order`, which every
+tree query already ordered by: a reorder renumbers the list 0..n-1 in one
+transaction (`reorderAreas` / `reorderObjectives` / `reorderKeyResults`), and
+inserts take `MAX(sort_order)+1` among their siblings so a new row lands last
+instead of tying at 0 and surfacing mid-list. With the archive hidden, a reorder
+renumbers only the visible objectives — accepted; archived rows are an edge
+state.
 
-The Record grid is the **one deliberate exception**, and the reason it exists:
-its "Reorder objectives" is one flat list spanning every area, because
-`sort_order` is per-area and so cannot put a Mind objective ahead of a Health
-one — and what belongs first in a picker is whatever you fill daily, wherever it
-sits in the tree. It writes `record_order` through `reorderRecord`, a second
-column rather than a second meaning for the first, so the tree stays where it
-was. It lives in the Record screen's own overflow menu on the same reasoning as
+The grid is the **one deliberate exception**, and the reason it exists: its
+"Reorder objectives" is one flat list spanning every area, because `sort_order`
+is per-area and so cannot put a Mind objective ahead of a Health one — and what
+belongs first is whatever you fill daily, wherever it sits. It writes
+`record_order` through `reorderRecord`, a second column rather than a second
+meaning for the first. **Each order is visible where it is set**: Define shows
+`sort_order`, the grid shows `record_order`, so reordering one never looks like
+a bug in the other. It lives in the tab's overflow on the same reasoning as
 "Reorder areas": the grid's parent is the screen.
 `test/reorder_test.dart` covers every round trip, including that the two orders
 don't touch each other.
@@ -135,12 +164,11 @@ different arbitrary places. An area heading, having no bar, states its rollup as
 close flow's score step alone, where the number is the thing being graded
 against rather than a rollup being read. Those rows live in `okr/rows.dart`: `KrValueCell` is the
 `X / Y` cell, `KrSummaryRow` is the whole row — which is how `KrDetailScreen`
-opens, the same shape the tree row you tapped had, so the number can't read
+opens, the same shape the row you tapped had, so the number can't read
 differently on the two screens (**restructure one and you must restructure the
-other**) — and `AreaHeading` is the heading the tree and a period's report share,
-gestureless, so each caller wraps it in its own. The tree passes `KrValueCell` a
-narrower `maxWidth` than the detail screen's default; it scales the text down
-rather than wrapping.
+other**) — and `AreaHeading` is the heading Define, the close flow and a period's
+report share, gestureless, so each caller wraps it in its own. Define passes it
+an area with a null score, which is how a heading states no rollup.
 
 Two things hold those rows together. A bar's **height** says which level it
 measures — `kBarThick` on an objective, `kBarThin` on a key result — while its
@@ -148,7 +176,7 @@ measures — `kBarThick` on an objective, `kBarThin` on a key result — while i
 0..1 scale comparable by eye. Don't "fix" the heights back: at one weight a
 rollup and a leaf metric were pixel-identical, and only a hairline said which was
 which. And a value cell is sized to the title beside it (15/15 on the detail
-screen, 14/14 in the tree, 14/13 when `dense`), which is what puts the two on one
+screen, 14/13 when `dense`), which is what puts the two on one
 baseline — a `FittedBox` reports no baseline for `CrossAxisAlignment.baseline` to
 use, so equal sizes are the only alignment available. Inside the cell the current
 value is loud (`kTypeNumber`) and `/ target unit` recedes (`kTypeUnit`); it is one
@@ -174,17 +202,19 @@ near-white; against `kPage` the white is what makes the card an object. Its
 hairline is a **`foregroundDecoration`**, not a border in `decoration` — a border
 there insets the child by its width, and that one pixel pushes an objective's
 title off the edge its area heading and key results share
-(`test/okr_tree_layout_test.dart` catches exactly this). It's in the kit rather
-than the tree because the Record pages and the habits list build the same card,
-and copies would drift. Every row starts on one edge — `kGapSm` of page padding plus
+(`test/define_layout_test.dart` catches exactly this). It's in the kit rather
+than any one screen because the grid, Define, the objective screen, the reports
+and the habits list all build the same card, and copies would drift. Every row starts on one edge — `kGapSm` of page padding plus
 `kGapMd` of card padding — so nothing is indented and, crucially, **no child sits
 left of its parent**. That was the bug: a *leading* chevron took 24dp and pushed
-an objective's own title in to 32 while its key results stayed at 4. The chevron
-is trailing now, and it needs no tap target of its own because the whole header
-toggles. Indenting the children instead was tried and reverted — it left 136dp of
-title on a 360dp phone. Don't reintroduce a level indent or a leading chevron;
-the card and the type ramp already say what an indent would.
-`test/okr_tree_layout_test.dart` pins the shared edge.
+an objective's own title in to 32 while its key results stayed at 4. Indenting
+the children instead was tried and reverted — it left 136dp of title on a 360dp
+phone. Don't reintroduce a level indent or a leading chevron; the card and the
+type ramp already say what an indent would. The tree that first held this rule is
+gone, but its nesting moved intact to Define, and
+`test/define_layout_test.dart` pins the shared edge there. That test can't run
+through the tab: a grid tile prints its area's emoji too, so `find.text('🎯')`
+would match on a screen with no heading at all and pass while testing nothing.
 
 The card is **ruled**, by `AppRule` (`ui/kit.dart`): between an objective's own
 summary and its children, between every pair of key-result rows, and between
@@ -198,42 +228,58 @@ one card. **Those two are the only dividers in the app** — there were four, on
 them a hand-rolled `Divider(indent: 72)` in the habits list that was also
 misaligned, since that text column started at 80.
 
-Only leaf pages push: `KrDetailScreen`, `KrEditScreen`, `ClosePeriodScreen`,
-`PastPeriodsScreen`, `PeriodReportScreen`, and the two Record pages below. Both tabs carry the "Record" FAB; backing out of it
-lands on the OKR tab with the last-logged key result's objective expanded
-(`RecordScreen.onLogged` → `GoalsTabState.reveal`), and stays put when nothing was
-logged. Measurement writes go through `okr/log_value.dart` so every logging
+Only leaf pages push: `DefineScreen`, `RecordObjectiveScreen`, `KrDetailScreen`,
+`KrEditScreen`, `ClosePeriodScreen`, `PastPeriodsScreen` and
+`PeriodReportScreen`. **Neither tab carries a FAB.** The OKR tab *is* the
+capture surface, so there is nothing for one to point at; the Habits tab had a
+"Record" FAB that pushed the old picker, and once the tab replaced it the FAB
+was a second door to a room the nav bar already opens. `KrDetailScreen` keeps
+the app's only FAB, scoped to its one key result, which is what `kFabGutter` is
+still for. Measurement writes go through `okr/log_value.dart` so every logging
 surface stays in step — the one exception is `DBHelper._insertCompletion`, below.
 
-**Recording is two steps, because filling is objective-scoped.** A workout is
-every key result under one objective, not rows scattered through everything.
+**The tab is a grid, and a tile is one tap from filling.** `okr/goals_tab.dart`
+renders every recordable objective flat across areas. A full-width card with an
+area heading above it was a lot of screen for what is usually one question —
+*which objective am I filling?* Two tiles across is one tap with nothing in
+between, and wide enough that a real objective title lands on one or two lines
+instead of one word each; a tile is a button more than a thumbnail. It carries
+its **area's** emoji — an objective has no icon column and isn't getting one, so
+`area_icon` comes down with `getRecordObjectives` — the title at `kTypeKr` over
+two lines, and a `kBarThin` bar. The bar is what replaced `N KR`: choosing what
+to fill wants to know where the objective stands. Its height is summed from that
+type rather than fixed as a ratio of its width (`mainAxisExtent`, not
+`childAspectRatio`), because at a large text scale a ratio clips the bar off the
+bottom.
 
-`okr/record_screen.dart` is the picker, and it is a **grid**, not the tree's
-outline. Picking is only ever "which objective am I filling?", and a full-width
-card with an area heading above it is a lot of screen to scroll for that; two
-tiles across is one tap with nothing in between, and wide enough that a real
-objective title lands on one or two lines instead of one word each. A tile is a
-button more than a thumbnail. It carries its **area's**
-emoji — an objective has no icon column and isn't getting one, so `area_icon`
-comes down with `getRecordObjectives` — the title at `kTypeKr` over two lines,
-and a `kBarThin` bar. The bar is what replaced `N KR`: choosing what to fill
-wants to know where the objective stands, which is the same reason the fill
-page's rows carry one. Its height is summed from that type rather than fixed as
-a ratio of its width (`mainAxisExtent`, not `childAspectRatio`), because at a
-large text scale a ratio clips the bar off the bottom.
+A tile does two things: **tap opens the objective, long-press opens its action
+sheet** — the same `showObjectiveMenu` its own screen carries, so acting on an
+objective never costs a push you didn't want. There is deliberately no "pinned"
+flag and no hide: pinning is only ever "move to the front", which reordering
+already is, and hiding an objective from the only surface that reaches it would
+orphan it. **Archiving is the one "don't show me this"**, and archived
+objectives are absent from the grid outright — you don't log into a closed
+quarter — living on in Define and in their period's report.
 
-Two things a tile can do beyond opening: it can be **hidden** from Record —
-long-press, `setObjectiveRecordHidden` — for an objective a linked habit already
-fills, or one you simply never log by hand; and the grid can be **reordered**,
-which is the section above. There is deliberately no separate "pinned" flag:
-pinning is only ever "move to the front", which reordering already is. A hidden
-tile is only visible behind the overflow's "Show hidden", where it wears
-`AppCard(deeper:)` — the archived treatment, doing the same job. Both menu
-entries are withheld when they'd say nothing, so an app with one objective and
-nothing hidden draws no overflow at all.
+An objective with no key results **takes no tile** (`recordable()`), which is
+correct rather than a trap only because Define exists: there is nothing to
+record in one, and it is one menu entry away. "Define" is therefore the single
+menu entry that is **never withheld** — on a fresh install it is the only door
+to the first area.
 
-`okr/record_objective.dart` is the fill page: that objective's key results in one
-ruled card, each the tree's own two-line row with a value field beside it, and one
+`okr/record_objective.dart` is the objective: **it reads and writes with one set
+of rows**, because the two are the same glance — you decide what to log by
+looking at where a key result stands. Its own summary is the first row of the
+same card, above the first rule, and it reserves an **empty field column** so its
+`kBarThick` bar ends exactly where every `kBarThin` bar below it does. Length is
+what makes two scores on one 0..1 scale comparable, so the objective's bar may be
+taller than its children's but never longer, and the empty column states
+something true: you log into key results, never into an objective. The rollup is
+folded from the rows just read (`weightedScore`), so the bar can't disagree with
+what's under it, and an `area_name` meta line above the card is the one place the
+area is named on the doing side — which is what tells two areas sharing an emoji
+apart. Below that summary it is the fill page: that objective's key results in one
+ruled card, each a two-line row with a value field beside it, and one
 `Log N` bar (or the keyboard's done key) writing every filled field through
 `logKrValue`. Text lives in a `Map<String, TextEditingController>` keyed by id,
 for the visit only.
@@ -258,13 +304,13 @@ the field.
 A flat list of every *key result*, ordered by recency, came first and was wrong:
 every row had to repeat its objective in a subtitle *beside* a bar *beside* a
 field, which wrapped into three cramped lines. Knowing the objective is what buys
-the space back, and that is the two-step split, not the grid — the grid is a flat
-list of *objectives*, which is a dozen rows rather than three dozen. `byRecency`
-went with it: an order you arrange by hand doesn't move under you between visits,
-which is what makes a grid learnable by position and is also why there's no
-search box.
+the space back, and that is the grid → objective split — the grid is a flat list
+of *objectives*, which is a dozen tiles rather than three dozen rows.
+`byRecency` went with it: an order you arrange by hand doesn't move under you
+between visits, which is what makes a grid learnable by position and is also why
+there's no search box.
 
-Five things hold the fill page together and shouldn't be undone piecemeal:
+Five things hold the fill half together and shouldn't be undone piecemeal:
 
 - **A blank field is a key result you didn't do**, which is why there's no
   selection step. A field whose text won't parse keeps it, so one bad entry
@@ -273,8 +319,8 @@ Five things hold the fill page together and shouldn't be undone piecemeal:
   choosing what to fill has to be possible without leaving the page. The field
   carries no unit and no hint of its own: `80 / 90 kg` sits directly above it, so
   repeating either only cost width, and its `kField` fill is what says it takes
-  input. `KrValueCell(dense: true)` keeps the number a step down from the tree's,
-  so the field below stays the tappable half of the column.
+  input. `KrValueCell(dense: true)` keeps the number a step down, so the field
+  below stays the tappable half of the column.
 - **A `COUNT` keeps its one-tap `+1` and gets no field.** `aggregateValues` counts
   *rows*, so a "3" typed into a COUNT would write one row worth 3 and score as 1.
   A tally's unit of record is one occurrence. The `+1` is a filled button the same
@@ -286,10 +332,12 @@ Five things hold the fill page together and shouldn't be undone piecemeal:
   entry — so the guard exists for the typing, not the writes. Nothing is
   persisted: no draft outlives the visit.
 - **An objective with no key results takes no tile.** There's nothing to record
-  in one, so offering it would be a dead end. `recordable()` in
-  `record_screen.dart` is the filter, applied to the flat list.
+  in one. `recordable()` in `goals_tab.dart` is the filter, and Define is where
+  the objective waits until it has a key result — without that second surface
+  this rule would hide a freshly created objective from the only screen that
+  reaches it.
 
-`test/record_multi_test.dart` walks both steps and pins all five.
+`test/record_multi_test.dart` walks the grid and the objective and pins all five.
 
 `KrDetailScreen` **states the number, shows the history, and records into it**.
 Its history is one list with no view switch: `byPeriodDesc` (`okr/period.dart`)
@@ -298,8 +346,8 @@ grade the by-quarter view used to show. The sparkline plots `trendSeries`
 (`okr/scoring.dart`), a running total for `SUM` and `COUNT` — a COUNT's raw
 values are all 1 and would draw a flat line.
 
-It carries the same "Record" FAB as the OKR tab, scoped to the one key result,
-and splits the same two ways the Record page's rows do: a `COUNT` is a one-tap
+It carries a "Record" FAB scoped to the one key result, and splits the same two
+ways the objective screen's rows do: a `COUNT` is a one-tap
 `bumpKr`, anything else asks for a value through `promptLogValue` (`ui/kit.dart`)
 and writes it with `logKrValue`. The FAB is the only logging affordance here —
 the old inline form is gone — but both surfaces still go through
@@ -379,9 +427,10 @@ The link is offered on the habit side only — `habit_detail_sheet.dart` gains
 The OKR tab shows no sign of it and needs none; a linked key result just
 receives measurements from a second source. Don't add an affordance for it
 there. Habits still import nothing from `okr/` — they reach the OKR tables
-through `DBHelper`, which sits below both. That is also why the habits tab's
-"Record" FAB is an injected callback: `RootNav` brokers the push and the
-landing, since `main.dart` sits above both modules.
+through `DBHelper`, which sits below both. `HabitsScreen` used to take an
+injected `onRecord` for exactly this reason, brokered by `RootNav`; with the FAB
+gone the callback went too, and the module boundary now needs nothing to hold
+it up.
 
 **Nothing computed is ever stored.** Streaks, KR scores, pace and rollups are
 folded from the log on every read. Those rules live in pure functions that take
@@ -399,11 +448,9 @@ and don't recompute a rule inline in a widget.
   name theirs `reload()`, public, because `RootNav` calls it on the tab being
   entered — the `IndexedStack` keeps sibling tabs alive across writes, so tab
   entry is what reloads them (`test/tab_reload_test.dart` pins this). UI-only
-  state (whether archived objectives show, whether Record shows the hidden ones)
-  lives in `setState` and is never persisted — except which objectives are
-  collapsed, which is `objectives.collapsed` so the tree reopens the way it was
-  left. *Which* objectives are hidden is a choice, not a view state, so that one
-  is a column.
+  state — whether Define is showing archived objectives — lives in `setState` and
+  is never persisted. Nothing else needs to be: the grid's arrangement is
+  `record_order`, which is a choice rather than a view state, so it is a column.
 - Spacing, colour, radius, type and motion all come from `ui/tokens.dart`
   (`kGapXs`=4 … `kGapXl`=24). Never use a spacing const as a radius — there is a
   radius ladder (`kRadiusCard`/`Sheet`/`Field`/`Chip`), and `circular(kGapMd)` is
@@ -481,25 +528,27 @@ one transaction: the close flow calls it once per objective in a row, and a
 failure between the clone and the archive would otherwise leave a quarter
 half-renewed with no way to tell which half.
 
-`objectives.collapsed` is the accordion's fold state — user input, not a
-computed value, which is why it doesn't break the rule above. Its setter
-(`setObjectiveCollapsed`) skips `updated_at`: folding a row isn't an edit. One
-row at a time is all there is — expand-all and collapse-all were removed along
-with the bulk setter. The default 0 is what keeps a new or renewed objective
-expanded; `okr_tree.dart` seeds its `_collapsed` set from the rows on every
-`_load()`, so archived-but-hidden objectives keep their state in the DB.
+`objectives.record_order` is the grid's arrangement — user input, not a computed
+value, which is why it doesn't break the rule above. It is **global, not
+per-area**: that is the whole point, since a per-area number can't put one area's
+objective ahead of another's. `getRecordObjectives` falls back to
+`area.sort_order, objectives.sort_order` behind it, which is why the column
+defaults to 0 and the migration seeds nothing — an unarranged grid reads in the
+same order Define does. **`renewObjective` carries it forward**, so a close
+doesn't scatter the grid.
 
-`objectives.record_order` and `objectives.record_hidden` are the Record grid's
-arrangement, and lean on that same licence: user input, not anything computed.
-`record_order` is **global, not per-area** — that is the whole point, since a
-per-area number can't put one area's objective ahead of another's — and
-`getRecordObjectives` falls back to `area.sort_order, objectives.sort_order`
-behind it, which is why the columns default to 0 and the migration seeds
-nothing: an unarranged grid reads as the tree does. `setObjectiveRecordHidden`
-skips `updated_at` for the same reason `setObjectiveCollapsed` does. Unlike
-`collapsed`, **`renewObjective` carries both forward**: the grid position and the
-hide choice are the user's arrangement, where a fold state's default is what
-keeps a renewed objective expanded.
+**Two columns are dormant, and neither is a feature waiting to be finished.**
+`objectives.collapsed` was the accordion's fold state; the accordion went with
+the tree, and Define never folds because without bars a card is a title and a few
+one-line rows. `objectives.record_hidden` was "don't offer this in the picker",
+which stopped making sense once the tile became the objective's only door on the
+grid — hiding one would have orphaned it, and archiving already says "don't show
+me this" while also excluding it from rollups. Both columns stay because dropping
+a column costs a table rebuild and buys nothing; `setObjectiveCollapsed` and
+`setObjectiveRecordHidden` stay with them, still covered by
+`test/okr_collapse_migration_test.dart` and
+`test/record_order_migration_test.dart`. Don't reintroduce a feature to justify
+either one.
 
 New migrations go in `_onUpgrade` behind `if (oldVersion >= 3 && oldVersion < N)`
 — the `>= 3` half matters, because `_createOkrTables` builds the current schema

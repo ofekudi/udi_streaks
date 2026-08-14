@@ -1,10 +1,10 @@
-// Recording is two steps: the Record page grids every objective, and the one
-// you pick fills all of its key results at once. A blank field means "didn't do
-// it", and one commit writes the rest. A COUNT is the exception — its tap is
+// The OKR tab grids every objective, and the one you tap both states where it
+// stands and fills all of its key results at once. A blank field means "didn't
+// do it", and one commit writes the rest. A COUNT is the exception — its tap is
 // already the record.
 //
-// The grid is flat across areas, on its own `record_order`, and an objective can
-// be hidden from it.
+// The grid is flat across areas, on its own `record_order`. Structure lives on
+// DefineScreen, which is why an objective with no key results takes no tile.
 //
 // Leaving with text still in a field asks first, because a measurement can
 // always be deleted afterwards but typing can't be recovered.
@@ -14,7 +14,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:udi_streaks/db_helper.dart';
 import 'package:udi_streaks/okr/log_value.dart';
-import 'package:udi_streaks/okr/record_screen.dart';
+import 'package:udi_streaks/okr/goals_tab.dart';
+import 'package:udi_streaks/okr/record_objective.dart';
 import 'package:udi_streaks/okr/rows.dart';
 import 'package:udi_streaks/ui/kit.dart';
 
@@ -74,7 +75,7 @@ void main() {
           builder: (context) => Scaffold(
             body: TextButton(
               onPressed: () => Navigator.push(context,
-                  MaterialPageRoute(builder: (_) => const RecordScreen())),
+                  MaterialPageRoute(builder: (_) => const GoalsTab())),
               child: const Text('open'),
             ),
           ),
@@ -110,7 +111,7 @@ void main() {
   Future<List<Map<String, dynamic>>> entries(String krId) =>
       db.getMeasurementSeries(keyResultId: krId);
 
-  group('the picker', () {
+  group('the grid', () {
     testWidgets('grids every objective, each wearing its area emoji and bar',
         (tester) async {
       await openPicker(tester);
@@ -126,42 +127,37 @@ void main() {
       expect(find.byType(ScoreBar), findsNWidgets(2));
     });
 
-    testWidgets('an objective with no key results is not offered',
+    testWidgets('an objective with no key results takes no tile',
         (tester) async {
       await openPicker(tester);
 
+      // Not lost — it lives on Define until it has one.
       expect(find.text('Learn to sail'), findsNothing);
     });
 
-    testWidgets('no key results anywhere states just that', (tester) async {
+    testWidgets('nothing to record points at Define', (tester) async {
       await db.openAt(inMemoryDatabasePath); // a fresh, empty database
       await openPicker(tester);
 
-      expect(find.text('No key results yet'), findsOneWidget);
+      expect(
+          find.textContaining('Nothing to record yet'), findsOneWidget);
     });
 
-    testWidgets('a hidden objective takes no tile until asked for',
-        (tester) async {
+    testWidgets('long-pressing a tile acts on the objective', (tester) async {
       await openPicker(tester);
 
-      // Long-press is the only affordance; the tile itself says nothing.
-      await tester.longPress(find.text('Read more'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Hide from Record'));
+      await tester.longPress(find.text('Increase muscle mass'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Read more'), findsNothing);
-      expect(find.text('Increase muscle mass'), findsOneWidget);
-
-      await tester.tap(find.byType(PopupMenuButton<VoidCallback>));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Show hidden'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Read more'), findsOneWidget);
+      // The same five the objective's own screen offers.
+      expect(find.text('Add key result'), findsOneWidget);
+      expect(find.text('Rename'), findsOneWidget);
+      expect(find.text('Reorder key results'), findsOneWidget);
+      expect(find.text('Archive'), findsOneWidget);
+      expect(find.text('Delete'), findsOneWidget);
     });
 
-    testWidgets('the overflow menu offers nothing on a single objective',
+    testWidgets('Define is offered even with nothing to reorder',
         (tester) async {
       await db.openAt(inMemoryDatabasePath);
       final solo = await db.insertArea('Solo');
@@ -175,9 +171,83 @@ void main() {
           objectiveId: only, title: 'Something', aggregation: 'COUNT', target: 1);
 
       await openPicker(tester);
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
 
-      // Nothing to reorder and nothing hidden, so no menu is drawn at all.
-      expect(find.byType(PopupMenuButton<VoidCallback>), findsNothing);
+      // One objective, so nothing to reorder — but Define is never withheld.
+      expect(find.text('Define'), findsOneWidget);
+      expect(find.text('Reorder objectives'), findsNothing);
+    });
+  });
+
+  group('the objective summary', () {
+    testWidgets('the objective bar is thicker than its key results, never longer',
+        (tester) async {
+      await openObjective(tester, 'Increase muscle mass');
+
+      final bars = find.byType(ScoreBar);
+      final summary = tester.getRect(bars.at(0));
+      final kr = tester.getRect(bars.at(1));
+
+      // Length is what makes two scores on one 0..1 scale comparable by eye, so
+      // the reserved empty field column is what keeps this true.
+      expect(summary.right, closeTo(kr.right, 1));
+      // Height is what says which level a bar measures.
+      expect(summary.height, greaterThan(kr.height));
+    });
+
+    testWidgets('it states the objective and its area', (tester) async {
+      await openObjective(tester, 'Increase muscle mass');
+
+      // Once in the app bar, once in the summary row.
+      expect(find.text('Increase muscle mass'), findsNWidgets(2));
+      expect(find.text('🏋️  Training'), findsOneWidget);
+    });
+
+    testWidgets('renaming reaches the app bar', (tester) async {
+      await openObjective(tester, 'Increase muscle mass');
+
+      await tester.tap(find.byIcon(Icons.more_vert));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rename'));
+      await tester.pumpAndSettle();
+      // Scoped to the dialog: the value fields behind it are TextFields too.
+      await tester.enterText(
+          find.descendant(
+              of: find.byType(AlertDialog), matching: find.byType(TextField)),
+          'Get stronger');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Get stronger'), findsNWidgets(2));
+      expect(find.text('Increase muscle mass'), findsNothing);
+    });
+
+    testWidgets('an objective with no key results still opens', (tester) async {
+      await db.openAt(inMemoryDatabasePath);
+      final area = await db.insertArea('Empty', icon: '🫙');
+      final id = await db.insertObjective(
+        areaId: area,
+        title: 'Nothing here yet',
+        start: DateTime.now().subtract(const Duration(days: 1)),
+        end: DateTime.now().add(const Duration(days: 1)),
+      );
+      final objective = {
+        'id': id,
+        'title': 'Nothing here yet',
+        'area_icon': '🫙',
+        'area_name': 'Empty',
+        'status': 'active',
+      };
+
+      await tester.pumpWidget(MaterialApp(
+          home: RecordObjectiveScreen(objective: objective)));
+      await tester.pumpAndSettle();
+
+      // Its summary still stands, and the menu is how you give it a key result.
+      expect(find.text('Nothing here yet'), findsNWidgets(2));
+      expect(find.textContaining('No key results yet'), findsOneWidget);
+      expect(find.byType(ScoreBar), findsOneWidget);
     });
   });
 
