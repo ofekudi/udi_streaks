@@ -15,7 +15,9 @@ pinning numbers, so these track the SDK version above:
 - compileSdk: 36 (`flutter.compileSdkVersion`)
 - minSdk: 24 (`flutter.minSdkVersion`)
 - targetSdk: 36 (`flutter.targetSdkVersion`)
-- Java/Kotlin: VERSION_1_8
+- Java/Kotlin: VERSION_17, on AGP 8.11.1, Kotlin 2.2.20 and Gradle 8.14.3 — the
+  versions the sibling Flutter projects in `~/YOO` use, so their cached
+  downloads serve this one too.
 - `glance-appwidget` is pinned to 1.1.1 — the open range resolves to an alpha
   needing compileSdk 37.
 
@@ -24,7 +26,8 @@ pinning numbers, so these track the SDK version above:
 Dependencies point downward; nothing may import from a layer above it.
 
 ```
-main.dart          app setup + bottom-nav shell only (two tabs: Habits, OKR)
+main.dart          app setup + bottom-nav shell (two tabs: Habits, OKR), and
+                   `reviewMain`, the nightly popup's entrypoint
 habits/  okr/      feature modules: screens, sheets, dialogs
 ui/kit.dart        shared design kit (widgets: cards, sheets, dialogs, charts)
 ui/theme.dart      buildAppTheme() — the ColorScheme and every component theme
@@ -360,12 +363,30 @@ completion* so the cascade takes the count — the tick and the count are one fa
 and the sheet's label says the habit gets un-ticked rather than reporting it
 after. It returns whether a completion went with it.
 
+**The nightly review is a popup, not a notification.** At 21:30
+(`DayReview.HOUR`/`MINUTE` in `DayReview.kt`) an exact alarm opens
+`ReviewActivity` over whatever app is showing: a transparent `FlutterActivity`
+running `reviewMain` in an engine of its own, which shows
+`habits/day_review.dart` — every habit still open that day as one swipe card at
+a time, right for done, left for not done, with buttons saying the same. Android
+blocks background activity starts unless the app may "Display over other apps"
+(`SYSTEM_ALERT_WINDOW`), so without that grant the alarm fires and nothing
+shows. `DayReviewReceiver` re-arms on every broadcast it gets — the alarm, boot,
+an app update, a clock change — and `MainActivity` arms it on launch. The alarm
+stamps its day into the initial route (`/review/yyyy-MM-dd`), so a popup first
+seen after midnight writes into the evening it was raised for. Done goes through
+`addRetroactiveCompletion`, so a linked key result counts it; not done writes
+nothing, the habit being open already. The popup writes from a second engine,
+which is why the habits tab reloads on resume. Android only. To fire it on
+demand: `adb shell am broadcast -n com.example.udi_streaks/.DayReviewReceiver -a
+com.example.udi_streaks.SHOW_DAY_REVIEW`.
+
 **Anything recorded can be un-recorded**, since nothing here is worth keeping by
 accident. Long-press deletes an OKR entry (above), and a day in
 `HabitHistoryDialog` — `deleteCompletionOn` takes it by date, because a
 completion *is* a day: both write paths refuse a second one for the same day.
-That dialog is the only way to reach a day that isn't today; the tile's toggle
-can't. An objective can be archived from its long-press sheet, and an archived
+That dialog is the only way to reach any day that isn't today — the nightly
+review reaches only its own evening, and the tile's toggle none. An objective can be archived from its long-press sheet, and an archived
 one reopened from the same place.
 
 **Closing a period is one guided flow, not twelve separate acts.**

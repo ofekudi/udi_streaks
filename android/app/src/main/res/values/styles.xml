@@ -15,4 +15,7 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
+    <!-- The nightly review: a transparent window, so the popup's scrim lies over
+         whatever app was open. -->
+    <style name="ReviewTheme" parent="@android:style/Theme.Translucent.NoTitleBar" />
 </resources>

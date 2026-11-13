@@ -493,6 +493,18 @@ class DBHelper {
     );
   }
 
+  /// The ids of every habit completed on [day].
+  Future<Set<String>> habitIdsCompletedOn(DateTime day) async {
+    final db = await database;
+    final rows = await db.query(
+      'habit_completions',
+      columns: ['habit_id'],
+      where: 'date(completed_at) = date(?)',
+      whereArgs: [day.toIso8601String()],
+    );
+    return {for (final r in rows) r['habit_id'] as String};
+  }
+
   Future<void> updateHabitName(String id, String newName) async {
     final Database db = await database;
     await db.update(

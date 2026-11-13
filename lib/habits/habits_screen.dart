@@ -57,8 +57,9 @@ class HabitsScreenState extends State<HabitsScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    // The widget can go stale while backgrounded — most obviously at midnight.
-    if (state == AppLifecycleState.resumed) _sync.push();
+    // The list and the widget can both go stale while backgrounded: at
+    // midnight, and when the nightly review writes from its own window.
+    if (state == AppLifecycleState.resumed) reload();
   }
 
   /// Reloads the list and pushes the new counts to the home-screen widget.

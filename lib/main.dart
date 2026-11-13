@@ -1,5 +1,9 @@
-import 'package:flutter/material.dart';
+import 'dart:ui';
 
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'habits/day_review.dart';
 import 'habits/habits_screen.dart';
 import 'okr/goals_tab.dart';
 import 'ui/theme.dart';
@@ -10,6 +14,24 @@ void main() {
   // before anything touches them.
   WidgetsFlutterBinding.ensureInitialized();
   runApp(const MyApp());
+}
+
+/// The nightly review's entrypoint, run by Android's `ReviewActivity` in a
+/// transparent window of its own. Named in Kotlin, so it must stay in this
+/// library and keep its pragma.
+@pragma('vm:entry-point')
+void reviewMain() {
+  WidgetsFlutterBinding.ensureInitialized();
+  final day = reviewDayFrom(
+      PlatformDispatcher.instance.defaultRouteName, DateTime.now());
+  runApp(MaterialApp(
+    debugShowCheckedModeBanner: false,
+    theme: buildAppTheme(),
+    // The day travels in the platform's initial route, which the navigator
+    // would otherwise try to push as a page.
+    initialRoute: Navigator.defaultRouteName,
+    home: DayReview(day: day, onClose: SystemNavigator.pop),
+  ));
 }
 
 class MyApp extends StatelessWidget {
