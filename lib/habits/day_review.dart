@@ -26,10 +26,10 @@ DateTime reviewDayFrom(String route, DateTime now) {
 /// Swipe right is done, swipe left is not done, and the buttons below say the
 /// same for a tap.
 ///
-/// Each answer writes as it is given, so closing early — back, or a tap outside
-/// the card — keeps what was answered. "Not done" writes nothing: the habit was
-/// already open. The popup closes itself after the last card, and on load when
-/// nothing is open.
+/// It can't be dismissed: back and a tap outside the card do nothing, so the
+/// only way out is answering every card. Each answer writes as it is given.
+/// "Not done" writes nothing: the habit was already open. The popup closes
+/// itself after the last card, and on load when nothing is open.
 class DayReview extends StatefulWidget {
   final DateTime day;
   final VoidCallback onClose;
@@ -107,109 +107,111 @@ class _DayReviewState extends State<DayReview> {
   @override
   Widget build(BuildContext context) {
     final total = _queue.length + _answered.length;
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: Stack(
-        children: [
-          Positioned.fill(
-            child: GestureDetector(
-              onTap: widget.onClose,
+    return PopScope(
+      canPop: false,
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
+        body: Stack(
+          children: [
+            Positioned.fill(
               child: ColoredBox(color: Colors.black.withValues(alpha: 0.6)),
             ),
-          ),
-          if (_loaded && _queue.isNotEmpty)
-            SafeArea(
-              child: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(kGapLg),
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    // One solid panel, so nothing is set straight onto
-                    // whatever app lies under the scrim.
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(
-                          kGapLg, kGapLg, kGapLg, kGapXs),
-                      decoration: BoxDecoration(
-                        color: kPage,
-                        borderRadius: BorderRadius.circular(kRadiusSheet),
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                    fmtWeekdayDate(widget.day).toUpperCase(),
-                                    style: kTypeAreaLabel),
-                              ),
-                              Text('${_answered.length + 1} of $total',
-                                  style: kTypeMetaNum),
-                            ],
-                          ),
-                          const SizedBox(height: kGapMd),
-                          Dismissible(
-                            key: ValueKey(_queue.first),
-                            onDismissed: (direction) => _answer(
-                                direction == DismissDirection.startToEnd),
-                            background: const _SwipeHint(done: true),
-                            secondaryBackground: const _SwipeHint(done: false),
-                            // Dismissible stacks the card over its hint with
-                            // loose constraints, which would shrink it to its
-                            // text.
-                            child: SizedBox(
-                              width: double.infinity,
-                              child: _HabitCard(habit: _habits[_queue.first]!),
+            if (_loaded && _queue.isNotEmpty)
+              SafeArea(
+                child: Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(kGapLg),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 400),
+                      // One solid panel, so nothing is set straight onto
+                      // whatever app lies under the scrim.
+                      child: Container(
+                        padding: const EdgeInsets.fromLTRB(
+                            kGapLg, kGapLg, kGapLg, kGapXs),
+                        decoration: BoxDecoration(
+                          color: kPage,
+                          borderRadius: BorderRadius.circular(kRadiusSheet),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                      fmtWeekdayDate(widget.day).toUpperCase(),
+                                      style: kTypeAreaLabel),
+                                ),
+                                Text('${_answered.length + 1} of $total',
+                                    style: kTypeMetaNum),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: kGapMd),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: FilledButton.icon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: kCard,
-                                    foregroundColor: kCaution,
-                                    side: const BorderSide(color: kHairline),
+                            const SizedBox(height: kGapMd),
+                            Dismissible(
+                              key: ValueKey(_queue.first),
+                              onDismissed: (direction) => _answer(
+                                  direction == DismissDirection.startToEnd),
+                              background: const _SwipeHint(done: true),
+                              secondaryBackground:
+                                  const _SwipeHint(done: false),
+                              // Dismissible stacks the card over its hint with
+                              // loose constraints, which would shrink it to its
+                              // text.
+                              child: SizedBox(
+                                width: double.infinity,
+                                child:
+                                    _HabitCard(habit: _habits[_queue.first]!),
+                              ),
+                            ),
+                            const SizedBox(height: kGapMd),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    style: FilledButton.styleFrom(
+                                      backgroundColor: kCard,
+                                      foregroundColor: kCaution,
+                                      side: const BorderSide(color: kHairline),
+                                    ),
+                                    onPressed: () => _answer(false),
+                                    icon: const Icon(Icons.close_rounded),
+                                    label: const Text('Not done'),
                                   ),
-                                  onPressed: () => _answer(false),
-                                  icon: const Icon(Icons.close_rounded),
-                                  label: const Text('Not done'),
                                 ),
-                              ),
-                              const SizedBox(width: kGapSm),
-                              Expanded(
-                                child: FilledButton.icon(
-                                  onPressed: () => _answer(true),
-                                  icon: const Icon(Icons.check_rounded),
-                                  label: const Text('Done'),
+                                const SizedBox(width: kGapSm),
+                                Expanded(
+                                  child: FilledButton.icon(
+                                    onPressed: () => _answer(true),
+                                    icon: const Icon(Icons.check_rounded),
+                                    label: const Text('Done'),
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                          // Held in place while hidden, so the card doesn't
-                          // jump when the first answer reveals it.
-                          Visibility(
-                            visible: _answered.isNotEmpty,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: TextButton(
-                              style: TextButton.styleFrom(
-                                  foregroundColor: kInkSoft),
-                              onPressed: _answered.isEmpty ? null : _undo,
-                              child: const Text('Undo'),
+                              ],
                             ),
-                          ),
-                        ],
+                            // Held in place while hidden, so the card doesn't
+                            // jump when the first answer reveals it.
+                            Visibility(
+                              visible: _answered.isNotEmpty,
+                              maintainSize: true,
+                              maintainAnimation: true,
+                              maintainState: true,
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                    foregroundColor: kInkSoft),
+                                onPressed: _answered.isEmpty ? null : _undo,
+                                child: const Text('Undo'),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }

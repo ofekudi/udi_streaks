@@ -1,8 +1,10 @@
 // The nightly review popup, against a real database: a swipe or a button
 // writes into the review's own day, "not done" writes nothing, Undo takes an
-// answer back, and the popup closes itself once there is nothing left to ask.
+// answer back, the popup closes itself once there is nothing left to ask, and
+// nothing else closes it.
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:udi_streaks/core/dates.dart';
@@ -119,6 +121,27 @@ void main() {
     expect(find.text('Read'), findsNothing);
     expect(find.text('Run'), findsOneWidget);
     expect(find.textContaining('1 of 1'), findsOneWidget);
+  });
+
+  testWidgets('back and a tap outside the card leave it open', (tester) async {
+    await db.insertHabit('Read');
+    await pump(tester);
+    final calls = <String>[];
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      calls.add(call.method);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+
+    await tester.binding.handlePopRoute();
+    await tester.tapAt(const Offset(4, 4));
+    await tester.pumpAndSettle();
+
+    expect(calls, isNot(contains('SystemNavigator.pop')));
+    expect(closes, 0);
+    expect(find.text('Read'), findsOneWidget);
   });
 
   testWidgets('closes on load when nothing is open', (tester) async {

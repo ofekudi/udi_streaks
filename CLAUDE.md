@@ -368,7 +368,10 @@ after. It returns whether a completion went with it.
 `ReviewActivity` over whatever app is showing: a transparent `FlutterActivity`
 running `reviewMain` in an engine of its own, which shows
 `habits/day_review.dart` — every habit still open that day as one swipe card at
-a time, right for done, left for not done, with buttons saying the same. Android
+a time, right for done, left for not done, with buttons saying the same. It
+**can't be dismissed** — back and a tap on the scrim do nothing (`PopScope`), so
+it closes only once every card is answered; Home still leaves it, which no app
+can block. Android
 blocks background activity starts unless the app may "Display over other apps"
 (`SYSTEM_ALERT_WINDOW`), so without that grant the alarm fires and nothing
 shows. `DayReviewReceiver` re-arms on every broadcast it gets — the alarm, boot,
